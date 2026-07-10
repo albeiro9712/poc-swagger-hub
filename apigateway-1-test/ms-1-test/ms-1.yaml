@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tasks API
-  description: API de ejemplo para gestionar tareas. Usada como piloto para probar el pipeline de sincronización GitHub -> Swagger Studio.
+  description: API de ejemplo para gestionar tareas. Usada como piloto para probar el pipeline de sincronización GitHub -> SwaggerHub.
   version: 1.0.0
   contact:
     name: Equipo Piloto
