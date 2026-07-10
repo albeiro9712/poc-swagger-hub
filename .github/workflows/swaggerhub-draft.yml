@@ -1,0 +1,170 @@
+# =============================================================================
+# SwaggerHub — Update Draft
+#
+# Triggered: push to 'dev' that modifies at least one *.yaml file.
+#
+# For each changed OpenAPI spec:
+#   1. Runs Spectral lint (fails the job if any spec has errors).
+#   2. POSTs the YAML to SwaggerHub, overwriting the unpublished draft version.
+#
+# HOW TO CONFIGURE
+# ────────────────
+# 1. Get your SwaggerHub API key:
+#    SwaggerHub → click avatar (top-right) → "API Key"
+#
+# 2. Add it as a GitHub secret:
+#    GitHub repo → Settings → Secrets and variables → Actions
+#    → New repository secret → Name: SWAGGERHUB_API_KEY → Value: <your key>
+#
+# HOW TO TEST WITH ONE API BEFORE ENABLING ALL 51
+# ─────────────────────────────────────────────────
+# 1. Push only the YAML of one microservice to the 'dev' branch.
+# 2. Watch the "Actions" tab; the job summary table shows per-API status.
+# 3. Check SwaggerHub → your org → confirm the API appeared as a new draft.
+# 4. To simulate a tag publish, see swaggerhub-publish.yml.
+# =============================================================================
+
+name: SwaggerHub — Update Draft
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - '**/*.yaml'
+
+env:
+  SWAGGERHUB_OWNER: smx-b03
+
+jobs:
+  sync-draft:
+    name: Lint and upload draft specs
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout ──────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history required for git diff
+
+      # ── 2. Spectral (OpenAPI linter) ─────────────────────────────────────────
+      - name: Install Spectral
+        run: npm install -g @stoplight/spectral-cli
+
+      # ── 3. Detect changed files → lint → upload ──────────────────────────────
+      - name: Lint and sync changed specs
+        env:
+          SWAGGERHUB_API_KEY: ${{ secrets.SWAGGERHUB_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          BEFORE="${{ github.event.before }}"
+          SHA="${{ github.sha }}"
+
+          # ── Detect which YAML files changed ───────────────────────────────
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            # New branch: process every YAML in the repo
+            echo "New branch detected — processing all YAML files."
+            CHANGED=$(find . -name '*.yaml' -not -path './.github/*' \
+                      | sed 's|^\./||' | sort)
+          else
+            CHANGED=$(git diff --name-only "$BEFORE" "$SHA" \
+                      | grep '\.yaml$' \
+                      | grep -v '^\.github/' || true)
+          fi
+
+          if [ -z "$CHANGED" ]; then
+            echo "No OpenAPI YAML files changed. Nothing to do."
+            exit 0
+          fi
+
+          echo "Files to process:"
+          printf '%s\n' $CHANGED
+
+          # ── Job summary header ────────────────────────────────────────────
+          {
+            echo "## SwaggerHub Draft Sync — \`${SHA:0:7}\`"
+            echo "| API | Version | Lint | Upload |"
+            echo "|-----|---------|------|--------|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          OVERALL_FAILED=0
+
+          # ── Process each file ─────────────────────────────────────────────
+          while IFS= read -r FILE; do
+            [ -z "$FILE" ] && continue
+
+            if [ ! -f "$FILE" ]; then
+              echo "::warning::$FILE not found (deleted?). Skipping."
+              continue
+            fi
+
+            # API name = microservice folder (2nd path segment)
+            # e.g.  apigateway-1-test/ms-1-test/ms-1.yaml  →  ms-1-test
+            API_NAME=$(echo "$FILE" | cut -d'/' -f2)
+
+            # Extract info.version from YAML via environment variable (safe against special chars)
+            VERSION=$(YAML_FILE="$FILE" python3 -c "
+          import yaml, os, sys
+          try:
+              with open(os.environ['YAML_FILE']) as fh:
+                  doc = yaml.safe_load(fh)
+              print(str(doc['info']['version']))
+          except Exception as e:
+              print('ERROR: ' + str(e), file=sys.stderr)
+              sys.exit(1)
+          ")
+
+            echo "──────────────────────────────────────────────────"
+            echo "  API     : $API_NAME"
+            echo "  File    : $FILE"
+            echo "  Version : $VERSION"
+
+            LINT_STATUS="✅ OK"
+            UPLOAD_STATUS="✅ OK"
+
+            # ── Spectral lint ───────────────────────────────────────────────
+            if ! spectral lint "$FILE" --fail-severity error --format text 2>&1; then
+              echo "::error file=$FILE::Spectral lint failed for $API_NAME"
+              LINT_STATUS="❌ Failed"
+              echo "| \`$API_NAME\` | $VERSION | $LINT_STATUS | — |" >> "$GITHUB_STEP_SUMMARY"
+              OVERALL_FAILED=1
+              continue   # do not upload an invalid spec
+            fi
+
+            # ── Upload to SwaggerHub (overwrite draft) ──────────────────────
+            TMPFILE=$(mktemp)
+            HTTP_CODE=$(curl -s \
+              -o "$TMPFILE" \
+              -w "%{http_code}" \
+              -X POST \
+              "https://api.swaggerhub.com/apis/${SWAGGERHUB_OWNER}/${API_NAME}?version=${VERSION}&isPrivate=false&force=true" \
+              -H "Authorization: ${SWAGGERHUB_API_KEY}" \
+              -H "Content-Type: application/yaml" \
+              --data-binary "@${FILE}")
+
+            if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+              echo "::notice::✅ $API_NAME v$VERSION → draft updated (HTTP $HTTP_CODE)"
+            else
+              BODY=$(cat "$TMPFILE")
+              echo "::error::❌ $API_NAME v$VERSION → upload failed (HTTP $HTTP_CODE)"
+              echo "  Response: $BODY"
+              UPLOAD_STATUS="❌ HTTP $HTTP_CODE"
+              OVERALL_FAILED=1
+            fi
+            rm -f "$TMPFILE"
+
+            echo "| \`$API_NAME\` | $VERSION | $LINT_STATUS | $UPLOAD_STATUS |" \
+              >> "$GITHUB_STEP_SUMMARY"
+
+          done <<< "$CHANGED"
+
+          echo "──────────────────────────────────────────────────"
+
+          if [ "$OVERALL_FAILED" -eq 1 ]; then
+            echo "::error::One or more APIs failed — review the job summary."
+            exit 1
+          fi
+
+          echo "All changed APIs synced to SwaggerHub as drafts."

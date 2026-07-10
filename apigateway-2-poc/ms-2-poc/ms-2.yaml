@@ -1,0 +1,124 @@
+openapi: 3.0.3
+info:
+  title: Library API
+  description: API de ejemplo para gestionar un catálogo de libros. Usada como piloto para probar el pipeline de sincronización GitHub -> Swagger Studio.
+  version: 1.0.0
+  contact:
+    name: Equipo Piloto
+    email: piloto@evertecinc.com
+
+servers:
+  - url: https://api.example.com/v1
+
+tags:
+  - name: books
+    description: Operaciones sobre libros
+
+paths:
+  /books:
+    get:
+      tags: [books]
+      summary: Listar libros
+      operationId: listBooks
+      parameters:
+        - name: author
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lista de libros
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Book'
+    post:
+      tags: [books]
+      summary: Registrar un libro
+      operationId: createBook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookInput'
+      responses:
+        '201':
+          description: Libro creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '400':
+          description: Solicitud inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /books/{isbn}:
+    get:
+      tags: [books]
+      summary: Obtener un libro por ISBN
+      operationId: getBookByIsbn
+      parameters:
+        - name: isbn
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Libro encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '404':
+          description: Libro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    Book:
+      type: object
+      properties:
+        isbn:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+        publishedYear:
+          type: integer
+        available:
+          type: boolean
+      required: [isbn, title, author]
+
+    BookInput:
+      type: object
+      properties:
+        isbn:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+        publishedYear:
+          type: integer
+      required: [isbn, title, author]
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required: [code, message]
