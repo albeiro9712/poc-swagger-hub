@@ -66,12 +66,13 @@ jobs:
           if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
             # New branch: process every YAML in the repo
             echo "New branch detected — processing all YAML files."
-            CHANGED=$(find . -name '*.yaml' -not -path './.github/*' \
+            CHANGED=$(find . -name '*.yaml' -not -path './.github/*' -not -name '.*' \
                       | sed 's|^\./||' | sort)
           else
             CHANGED=$(git diff --name-only "$BEFORE" "$SHA" \
                       | grep '\.yaml$' \
-                      | grep -v '^\.github/' || true)
+                      | grep -v '^\.github/' \
+                      | grep -v '^\.' || true)
           fi
 
           if [ -z "$CHANGED" ]; then

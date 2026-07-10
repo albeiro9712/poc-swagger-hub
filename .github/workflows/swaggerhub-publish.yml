@@ -61,7 +61,7 @@ jobs:
           echo "Release version: $VERSION"
 
           # Collect all OpenAPI YAML files in the repository
-          ALL_FILES=$(find . -name '*.yaml' -not -path './.github/*' \
+          ALL_FILES=$(find . -name '*.yaml' -not -path './.github/*' -not -name '.*' \
                      | sed 's|^\./||' | sort)
 
           if [ -z "$ALL_FILES" ]; then
