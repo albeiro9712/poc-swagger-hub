@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Customer Create API
   description: API de ejemplo para registrar un nuevo cliente. Spec ilustrativa, sin datos reales de producción.
-  version: 1.0.1
+  version: 1.0.2
   contact:
     name: Equipo Piloto
     email: piloto@testmail.com
