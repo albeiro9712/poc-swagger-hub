@@ -8,7 +8,7 @@ info:
     email: piloto@testmail.com
 
 servers:
-  - url: https://api.example.com/v1
+  - url: https://api.example.com/v1/createcustomer
 
 tags:
   - name: customer
