@@ -56,9 +56,8 @@ jobs:
           set -euo pipefail
 
           TAG="${{ github.ref_name }}"
-          echo "Release trigger: $TAG (version will be read from each YAML's info.version)"
+          echo "Release trigger: $TAG — version read from each YAML info.version"
 
-          # Collect all OpenAPI YAML files in the repository
           ALL_FILES=$(find . -name '*.yaml' -not -path './.github/*' -not -name '.*' \
                      | sed 's|^\./||' | sort)
 
@@ -88,21 +87,12 @@ jobs:
             API_NAME=$(echo "$FILE" | cut -d'/' -f2)
 
             echo "──────────────────────────────────────────────────"
-            # Extract info.version from the YAML
-            VERSION=$(YAML_FILE="$FILE" python3 -c "
-import yaml, os, sys
-try:
-    with open(os.environ['YAML_FILE']) as fh:
-        doc = yaml.safe_load(fh)
-    print(str(doc['info']['version']))
-except Exception as e:
-    print('ERROR: ' + str(e), file=sys.stderr)
-    sys.exit(1)
-")
+            # Extract info.version with awk — no Python dependency
+            VERSION=$(awk '/^info:/{f=1} f && /^  version:/{gsub(/"/,"",$2); print $2; exit}' "$FILE")
 
             echo "  API     : $API_NAME"
             echo "  File    : $FILE"
-            echo "  Version : $VERSION (from info.version)"
+            echo "  Version : $VERSION"
 
             LINT_STATUS="✅ OK"
             UPLOAD_STATUS="✅ OK"

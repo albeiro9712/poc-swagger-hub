@@ -52,7 +52,7 @@ jobs:
       - name: Install Spectral
         run: npm install -g @stoplight/spectral-cli
 
-      # ── 3. Detect changed files → lint → upload ──────────────────────────────
+      # ── 3. Detect changed files → version check → lint → upload ─────────────
       - name: Lint and sync changed specs
         env:
           SWAGGERHUB_API_KEY: ${{ secrets.SWAGGERHUB_API_KEY }}
@@ -64,14 +64,12 @@ jobs:
 
           # ── Detect which YAML files changed ───────────────────────────────
           if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            # New branch: process every YAML in the repo
             echo "New branch detected — processing all YAML files."
             CHANGED=$(find . -name '*.yaml' -not -path './.github/*' -not -name '.*' \
                       | sed 's|^\./||' | sort)
           else
             CHANGED=$(git diff --name-only "$BEFORE" "$SHA" \
                       | grep '\.yaml$' \
-                      | grep -v '^\.github/' \
                       | grep -v '^\.' || true)
           fi
 
@@ -86,8 +84,8 @@ jobs:
           # ── Job summary header ────────────────────────────────────────────
           {
             echo "## SwaggerHub Draft Sync — \`${SHA:0:7}\`"
-            echo "| API | Version | Lint | Upload |"
-            echo "|-----|---------|------|--------|"
+            echo "| API | Version | Version check | Lint | Upload |"
+            echo "|-----|---------|---------------|------|--------|"
           } >> "$GITHUB_STEP_SUMMARY"
 
           OVERALL_FAILED=0
@@ -95,43 +93,56 @@ jobs:
           # ── Process each file ─────────────────────────────────────────────
           while IFS= read -r FILE; do
             [ -z "$FILE" ] && continue
-
             if [ ! -f "$FILE" ]; then
               echo "::warning::$FILE not found (deleted?). Skipping."
               continue
             fi
 
             # API name = microservice folder (2nd path segment)
-            # e.g.  apigateway-1-test/ms-1-test/ms-1.yaml  →  ms-1-test
             API_NAME=$(echo "$FILE" | cut -d'/' -f2)
 
-            # Extract info.version from YAML via environment variable (safe against special chars)
-            VERSION=$(YAML_FILE="$FILE" python3 -c "
-          import yaml, os, sys
-          try:
-              with open(os.environ['YAML_FILE']) as fh:
-                  doc = yaml.safe_load(fh)
-              print(str(doc['info']['version']))
-          except Exception as e:
-              print('ERROR: ' + str(e), file=sys.stderr)
-              sys.exit(1)
-          ")
+            # Extract info.version with awk — no Python dependency
+            VERSION=$(awk '/^info:/{f=1} f && /^  version:/{gsub(/"/,"",$2); print $2; exit}' "$FILE")
+
+            if [ -z "$VERSION" ]; then
+              echo "::error file=$FILE::Could not extract info.version"
+              echo "| \`$API_NAME\` | — | — | — | ❌ No version |" >> "$GITHUB_STEP_SUMMARY"
+              OVERALL_FAILED=1
+              continue
+            fi
 
             echo "──────────────────────────────────────────────────"
             echo "  API     : $API_NAME"
             echo "  File    : $FILE"
             echo "  Version : $VERSION"
 
+            VERSION_STATUS="✅ OK"
             LINT_STATUS="✅ OK"
             UPLOAD_STATUS="✅ OK"
+
+            # ── Version bump check ─────────────────────────────────────────
+            # Fail if the YAML changed but info.version was not updated
+            if [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+              PREV_VERSION=$(git show "${BEFORE}:${FILE}" 2>/dev/null \
+                | awk '/^info:/{f=1} f && /^  version:/{gsub(/"/,"",$2); print $2; exit}' \
+                || echo "")
+
+              if [ -n "$PREV_VERSION" ] && [ "$VERSION" = "$PREV_VERSION" ]; then
+                echo "::error file=$FILE::$API_NAME — info.version no fue actualizado (sigue en $VERSION). Actualiza info.version antes de hacer merge."
+                VERSION_STATUS="❌ Not bumped"
+                echo "| \`$API_NAME\` | $VERSION | $VERSION_STATUS | — | — |" >> "$GITHUB_STEP_SUMMARY"
+                OVERALL_FAILED=1
+                continue
+              fi
+            fi
 
             # ── Spectral lint ───────────────────────────────────────────────
             if ! spectral lint "$FILE" --fail-severity error --format text 2>&1; then
               echo "::error file=$FILE::Spectral lint failed for $API_NAME"
               LINT_STATUS="❌ Failed"
-              echo "| \`$API_NAME\` | $VERSION | $LINT_STATUS | — |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| \`$API_NAME\` | $VERSION | $VERSION_STATUS | $LINT_STATUS | — |" >> "$GITHUB_STEP_SUMMARY"
               OVERALL_FAILED=1
-              continue   # do not upload an invalid spec
+              continue
             fi
 
             # ── Upload to SwaggerHub (overwrite draft) ──────────────────────
@@ -156,16 +167,14 @@ jobs:
             fi
             rm -f "$TMPFILE"
 
-            echo "| \`$API_NAME\` | $VERSION | $LINT_STATUS | $UPLOAD_STATUS |" \
+            echo "| \`$API_NAME\` | $VERSION | $VERSION_STATUS | $LINT_STATUS | $UPLOAD_STATUS |" \
               >> "$GITHUB_STEP_SUMMARY"
 
           done <<< "$CHANGED"
 
           echo "──────────────────────────────────────────────────"
-
           if [ "$OVERALL_FAILED" -eq 1 ]; then
             echo "::error::One or more APIs failed — review the job summary."
             exit 1
           fi
-
           echo "All changed APIs synced to SwaggerHub as drafts."
