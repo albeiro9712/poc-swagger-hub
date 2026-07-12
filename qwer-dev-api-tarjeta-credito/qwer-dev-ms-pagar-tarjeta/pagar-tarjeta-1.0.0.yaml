@@ -1,0 +1,170 @@
+openapi: 3.0.3
+info:
+  title: Credit Card Payment API
+  description: API de ejemplo para registrar el pago de una tarjeta de crédito desde una cuenta origen. Spec ilustrativa, sin datos reales de producción.
+  version: 1.0.0
+  contact:
+    name: Equipo Piloto
+    email: piloto@evertecinc.com
+
+servers:
+  - url: https://api.example.com/v1
+
+tags:
+  - name: credit-card-payment
+    description: Operaciones de pago sobre tarjetas de crédito
+
+paths:
+  /credit-cards/{cardId}/payments:
+    post:
+      tags: [credit-card-payment]
+      summary: Registrar un pago a la tarjeta de crédito
+      operationId: createCreditCardPayment
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          description: Identificador tokenizado de la tarjeta destino
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Clave única para evitar procesar el mismo pago dos veces
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '201':
+          description: Pago registrado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResult'
+        '400':
+          description: Solicitud inválida (monto, cuenta origen, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Fondos insuficientes en la cuenta origen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Tarjeta no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Pago duplicado (misma Idempotency-Key ya procesada)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    get:
+      tags: [credit-card-payment]
+      summary: Consultar historial de pagos realizados a la tarjeta
+      operationId: listCreditCardPayments
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lista de pagos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentResult'
+
+  /credit-cards/{cardId}/payments/{paymentId}:
+    get:
+      tags: [credit-card-payment]
+      summary: Consultar el estado de un pago específico
+      operationId: getCreditCardPaymentStatus
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado del pago
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResult'
+        '404':
+          description: Pago no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    PaymentRequest:
+      type: object
+      properties:
+        sourceAccountId:
+          type: string
+          description: Identificador tokenizado de la cuenta origen del pago
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+          example: USD
+        paymentType:
+          type: string
+          enum: [minimum, full_balance, custom]
+      required: [sourceAccountId, amount, currency, paymentType]
+
+    PaymentResult:
+      type: object
+      properties:
+        paymentId:
+          type: string
+        cardId:
+          type: string
+        sourceAccountId:
+          type: string
+        amount:
+          type: number
+          format: double
+        status:
+          type: string
+          enum: [pending, completed, failed, reversed]
+        createdAt:
+          type: string
+          format: date-time
+      required: [paymentId, cardId, amount, status]
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required: [code, message]

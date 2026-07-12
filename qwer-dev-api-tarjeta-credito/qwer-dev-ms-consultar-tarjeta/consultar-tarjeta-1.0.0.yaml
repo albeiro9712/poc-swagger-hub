@@ -1,0 +1,178 @@
+openapi: 3.0.3
+info:
+  title: Credit Card Inquiry API
+  description: API de ejemplo para consultar información de una tarjeta de crédito (saldo, estado, movimientos). Spec ilustrativa, sin datos reales de producción.
+  version: 1.0.0
+  contact:
+    name: Equipo Piloto
+    email: piloto@evertecinc.com
+
+servers:
+  - url: https://api.example.com/v1
+
+tags:
+  - name: credit-card
+    description: Consultas sobre tarjetas de crédito
+
+paths:
+  /credit-cards/{cardId}:
+    get:
+      tags: [credit-card]
+      summary: Consultar información general de una tarjeta
+      operationId: getCreditCard
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          description: Identificador tokenizado de la tarjeta (no el PAN)
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Información de la tarjeta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditCard'
+        '404':
+          description: Tarjeta no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /credit-cards/{cardId}/balance:
+    get:
+      tags: [credit-card]
+      summary: Consultar saldo y disponible de la tarjeta
+      operationId: getCreditCardBalance
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saldo actual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditCardBalance'
+        '404':
+          description: Tarjeta no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /credit-cards/{cardId}/transactions:
+    get:
+      tags: [credit-card]
+      summary: Consultar movimientos recientes de la tarjeta
+      operationId: getCreditCardTransactions
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: fromDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: toDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Lista de movimientos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Transaction'
+        '404':
+          description: Tarjeta no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    CreditCard:
+      type: object
+      properties:
+        cardId:
+          type: string
+        maskedNumber:
+          type: string
+          example: "**** **** **** 4321"
+        status:
+          type: string
+          enum: [active, blocked, expired, cancelled]
+        productName:
+          type: string
+        expirationDate:
+          type: string
+          example: "12/28"
+      required: [cardId, maskedNumber, status]
+
+    CreditCardBalance:
+      type: object
+      properties:
+        cardId:
+          type: string
+        creditLimit:
+          type: number
+          format: double
+        currentBalance:
+          type: number
+          format: double
+        availableCredit:
+          type: number
+          format: double
+        minimumPayment:
+          type: number
+          format: double
+        paymentDueDate:
+          type: string
+          format: date
+        currency:
+          type: string
+          example: USD
+      required: [cardId, creditLimit, currentBalance, availableCredit]
+
+    Transaction:
+      type: object
+      properties:
+        transactionId:
+          type: string
+        date:
+          type: string
+          format: date-time
+        description:
+          type: string
+        amount:
+          type: number
+          format: double
+        type:
+          type: string
+          enum: [purchase, refund, fee, interest]
+      required: [transactionId, date, amount, type]
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required: [code, message]
