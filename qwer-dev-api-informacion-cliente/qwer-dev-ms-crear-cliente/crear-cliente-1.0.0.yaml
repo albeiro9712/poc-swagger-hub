@@ -1,0 +1,131 @@
+openapi: 3.0.3
+info:
+  title: Customer Create API
+  description: API de ejemplo para registrar un nuevo cliente. Spec ilustrativa, sin datos reales de producción.
+  version: 1.0.0
+  contact:
+    name: Equipo Piloto
+    email: piloto@evertecinc.com
+
+servers:
+  - url: https://api.example.com/v1
+
+tags:
+  - name: customer
+    description: Alta de clientes
+
+paths:
+  /customers:
+    post:
+      tags: [customer]
+      summary: Registrar un nuevo cliente
+      operationId: createCustomer
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Clave única para evitar registrar el mismo cliente dos veces
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerInput'
+      responses:
+        '201':
+          description: Cliente creado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+        '400':
+          description: Solicitud inválida (datos faltantes o mal formados)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Ya existe un cliente con ese documento de identidad
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    CustomerInput:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        documentType:
+          type: string
+          enum: [national_id, passport, foreign_id]
+        documentNumber:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        dateOfBirth:
+          type: string
+          format: date
+        address:
+          $ref: '#/components/schemas/Address'
+      required: [firstName, lastName, documentType, documentNumber, email]
+
+    Address:
+      type: object
+      properties:
+        line1:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+          example: PR
+
+    Customer:
+      type: object
+      properties:
+        customerId:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        documentType:
+          type: string
+          enum: [national_id, passport, foreign_id]
+        documentNumber:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        status:
+          type: string
+          enum: [active, pending_verification, blocked]
+        createdAt:
+          type: string
+          format: date-time
+      required: [customerId, firstName, lastName, status]
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required: [code, message]
