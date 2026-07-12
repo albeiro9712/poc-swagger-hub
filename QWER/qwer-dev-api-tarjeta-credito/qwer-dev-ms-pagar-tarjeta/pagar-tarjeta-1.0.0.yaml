@@ -2,13 +2,13 @@ openapi: 3.0.3
 info:
   title: Credit Card Payment API
   description: API de ejemplo para registrar el pago de una tarjeta de crédito desde una cuenta origen. Spec ilustrativa, sin datos reales de producción.
-  version: 1.0.0
+  version: 1.0.1
   contact:
     name: Equipo Piloto
-    email: piloto@evertecinc.com
+    email: piloto@testmail.com
 
 servers:
-  - url: https://api.example.com/v1
+  - url: https://api.example.com/v1/paycard
 
 tags:
   - name: credit-card-payment

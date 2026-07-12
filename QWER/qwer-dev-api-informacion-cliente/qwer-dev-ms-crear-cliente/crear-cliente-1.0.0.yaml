@@ -2,10 +2,10 @@ openapi: 3.0.3
 info:
   title: Customer Create API
   description: API de ejemplo para registrar un nuevo cliente. Spec ilustrativa, sin datos reales de producción.
-  version: 1.0.0
+  version: 1.0.1
   contact:
     name: Equipo Piloto
-    email: piloto@evertecinc.com
+    email: piloto@testmail.com
 
 servers:
   - url: https://api.example.com/v1

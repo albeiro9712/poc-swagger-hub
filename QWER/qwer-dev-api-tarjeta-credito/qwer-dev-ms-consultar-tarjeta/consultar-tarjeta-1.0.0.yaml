@@ -2,13 +2,13 @@ openapi: 3.0.3
 info:
   title: Credit Card Inquiry API
   description: API de ejemplo para consultar información de una tarjeta de crédito (saldo, estado, movimientos). Spec ilustrativa, sin datos reales de producción.
-  version: 1.0.0
+  version: 1.0.1
   contact:
     name: Equipo Piloto
-    email: piloto@evertecinc.com
+    email: piloto@testmail.com
 
 servers:
-  - url: https://api.example.com/v1
+  - url: https://api.example.com/v1/getcardbyid
 
 tags:
   - name: credit-card
