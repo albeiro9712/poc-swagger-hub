@@ -84,7 +84,8 @@ jobs:
 
             # API name = microservice folder (2nd path segment)
             # e.g.  apigateway-1-test/ms-1-test/ms-1.yaml  →  ms-1-test
-            API_NAME=$(echo "$FILE" | cut -d'/' -f2)
+            # API name = folder that directly contains the YAML (works at any depth)
+            API_NAME=$(basename "$(dirname "$FILE")")
 
             echo "──────────────────────────────────────────────────"
             # Extract info.version with awk — no Python dependency

@@ -98,8 +98,10 @@ jobs:
               continue
             fi
 
-            # API name = microservice folder (2nd path segment)
-            API_NAME=$(echo "$FILE" | cut -d'/' -f2)
+            # API name = folder that directly contains the YAML (works at any depth)
+            # e.g. QWER/qwer-dev-api-X/qwer-dev-ms-Y/file.yaml  →  qwer-dev-ms-Y
+            # e.g. apigateway-1/ms-1/file.yaml                   →  ms-1
+            API_NAME=$(basename "$(dirname "$FILE")")
 
             # Extract info.version with awk — no Python dependency
             VERSION=$(awk '/^info:/{f=1} f && /^  version:/{gsub(/"/,"",$2); print $2; exit}' "$FILE")
