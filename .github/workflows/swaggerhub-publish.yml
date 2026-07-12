@@ -55,10 +55,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Version derived from tag (e.g. v1.2.3 → 1.2.3)
           TAG="${{ github.ref_name }}"
-          VERSION="${TAG#v}"
-          echo "Release version: $VERSION"
+          echo "Release trigger: $TAG (version will be read from each YAML's info.version)"
 
           # Collect all OpenAPI YAML files in the repository
           ALL_FILES=$(find . -name '*.yaml' -not -path './.github/*' -not -name '.*' \
@@ -90,9 +88,21 @@ jobs:
             API_NAME=$(echo "$FILE" | cut -d'/' -f2)
 
             echo "──────────────────────────────────────────────────"
+            # Extract info.version from the YAML
+            VERSION=$(YAML_FILE="$FILE" python3 -c "
+import yaml, os, sys
+try:
+    with open(os.environ['YAML_FILE']) as fh:
+        doc = yaml.safe_load(fh)
+    print(str(doc['info']['version']))
+except Exception as e:
+    print('ERROR: ' + str(e), file=sys.stderr)
+    sys.exit(1)
+")
+
             echo "  API     : $API_NAME"
             echo "  File    : $FILE"
-            echo "  Version : $VERSION (from tag $TAG)"
+            echo "  Version : $VERSION (from info.version)"
 
             LINT_STATUS="✅ OK"
             UPLOAD_STATUS="✅ OK"
@@ -107,12 +117,6 @@ jobs:
               continue   # do not publish an invalid spec
             fi
 
-            # ── Patch info.version to match the release tag ─────────────────
-            # Replaces the line "  version: <anything>" (2-space indent) in the
-            # info block so the spec version matches the Git tag exactly.
-            PATCHED_FILE=$(mktemp --suffix=.yaml)
-            sed "s/^  version:.*$/  version: \"${VERSION}\"/" "$FILE" > "$PATCHED_FILE"
-
             # ── Upload to SwaggerHub ────────────────────────────────────────
             TMPFILE=$(mktemp)
             HTTP_CODE=$(curl -s \
@@ -122,7 +126,7 @@ jobs:
               "https://api.swaggerhub.com/apis/${SWAGGERHUB_OWNER}/${API_NAME}?version=${VERSION}&isPrivate=false&force=true" \
               -H "Authorization: ${SWAGGERHUB_API_KEY}" \
               -H "Content-Type: application/yaml" \
-              --data-binary "@${PATCHED_FILE}")
+              --data-binary "@${FILE}")
 
             if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
               echo "::notice::✅ $API_NAME v$VERSION uploaded (HTTP $HTTP_CODE)"
@@ -134,10 +138,10 @@ jobs:
               echo "| \`$API_NAME\` | $LINT_STATUS | $UPLOAD_STATUS | — |" \
                 >> "$GITHUB_STEP_SUMMARY"
               OVERALL_FAILED=1
-              rm -f "$TMPFILE" "$PATCHED_FILE"
+              rm -f "$TMPFILE"
               continue
             fi
-            rm -f "$TMPFILE" "$PATCHED_FILE"
+            rm -f "$TMPFILE"
 
             # ── Publish (mark version as read-only) ─────────────────────────
             TMPFILE=$(mktemp)
